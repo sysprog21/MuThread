@@ -32,7 +32,7 @@ ifeq ($(MODE),native)
     else
         $(error unsupported architecture $(ARCH))
     endif
-    SRCS := src/thread.c src/mutex.c src/sched.c src/util.c $(ASM)
+    SRCS := src/thread.c src/mutex.c src/cond.c src/sched.c src/util.c $(ASM)
     ifeq ($(SANITIZE),undefined)
         CFLAGS += -fsanitize=undefined -fsanitize-trap=all
     else ifneq ($(SANITIZE),)
@@ -42,7 +42,7 @@ else
     $(error MODE must be native)
 endif
 
-TESTS := test-mutex test-counter test-join
+TESTS := test-mutex test-counter test-cond test-join
 RT_TESTS := test-prio-inversion test-pp-restore
 PROGS := $(TESTS) $(RT_TESTS) bench
 BINS := $(addprefix $(OUT)/,$(PROGS))

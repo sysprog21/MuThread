@@ -72,7 +72,12 @@ typedef struct {
     uint8_t prioceiling;
 } muthread_mutex_t;
 
+typedef struct {
+    _Atomic uint32_t seq;
+} muthread_cond_t;
+
 #define MUTHREAD_MUTEX_INITIALIZER {0}
+#define MUTHREAD_COND_INITIALIZER {0}
 
 /* Threads */
 int muthread_attr_init(muthread_attr_t *attr);
@@ -103,6 +108,18 @@ int muthread_mutex_destroy(muthread_mutex_t *mutex);
 int muthread_mutex_lock(muthread_mutex_t *mutex);
 int muthread_mutex_trylock(muthread_mutex_t *mutex);
 int muthread_mutex_unlock(muthread_mutex_t *mutex);
+
+/* Condition variables.
+ *
+ * A signal sent without holding the mutex may wake a higher-priority thread
+ * that started waiting after the signal instead of one already waiting,
+ * because the kernel queues waiters by priority (glibc bug 13165 describes
+ * the same effect). Signal while holding the mutex when this matters.
+ */
+int muthread_cond_init(muthread_cond_t *cond);
+int muthread_cond_wait(muthread_cond_t *cond, muthread_mutex_t *mutex);
+int muthread_cond_signal(muthread_cond_t *cond);
+int muthread_cond_broadcast(muthread_cond_t *cond);
 
 /* Utilities that need no C library */
 int muprint(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
