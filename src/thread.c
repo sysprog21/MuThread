@@ -194,12 +194,16 @@ int muthread_create(muthread_t *thread,
     }
     t->tid = (uint32_t) tid; /* published to the child by the start gate */
 
-    /* The child inherited the creator's scheduling parameters; replace them
-     * when explicit ones were requested.
+    /* The child inherited the creator's current scheduling parameters. Set
+     * them explicitly when requested, or when the creator is temporarily
+     * boosted by a priority-protected mutex the child does not hold.
      */
+    struct muthread *self = muthread_self();
     int r = 0;
     if (attr->inherit == MUTHREAD_EXPLICIT_SCHED)
         r = set_scheduler((uint32_t) tid, attr->policy, attr->priority);
+    else if (self->pp_max > self->base_priority)
+        r = set_scheduler((uint32_t) tid, self->policy, self->base_priority);
 
     /* Publish the handle before the child can run, so the child may read
      * it through the caller's variable, as with pthread_create.

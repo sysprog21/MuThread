@@ -43,7 +43,7 @@ else
 endif
 
 TESTS := test-mutex test-counter test-join
-RT_TESTS := test-prio-inversion
+RT_TESTS := test-prio-inversion test-pp-restore
 PROGS := $(TESTS) $(RT_TESTS) bench
 BINS := $(addprefix $(OUT)/,$(PROGS))
 OBJS := $(patsubst src/%,$(OUT)/lib/%.o,$(SRCS))

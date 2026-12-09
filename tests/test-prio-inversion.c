@@ -2,10 +2,10 @@
  *   T1 (30) and T3 (10) share mutex m1, T2 (20) holds its own m2.
  * T3 takes m1, T2 takes m2, then T1 blocks on m1. T2 and T3 wake up at the
  * same instant; with a plain mutex T2 runs first and T1 finishes last
- * (order 2 3 1). With priority inheritance T3 runs at T1's priority, so the
- * order is 3 1 2.
+ * (order 2 3 1). With priority inheritance or protection T3 runs at T1's
+ * priority, so the order is 3 1 2.
  *
- * Usage: test-prio-inversion none|inherit   (needs CAP_SYS_NICE;
+ * Usage: test-prio-inversion none|inherit|protect   (needs CAP_SYS_NICE;
  * run pinned to one CPU, e.g. with taskset -c 1)
  */
 
@@ -62,10 +62,14 @@ int main(int argc, char **argv)
     int protocol = MUTHREAD_PRIO_NONE;
     if (argc > 1 && streq(argv[1], "inherit"))
         protocol = MUTHREAD_PRIO_INHERIT;
+    else if (argc > 1 && streq(argv[1], "protect"))
+        protocol = MUTHREAD_PRIO_PROTECT;
 
     muthread_mutexattr_t a;
     muthread_mutexattr_init(&a);
     muthread_mutexattr_setprotocol(&a, protocol);
+    if (protocol == MUTHREAD_PRIO_PROTECT)
+        muthread_mutexattr_setprioceiling(&a, 30);
     muthread_mutex_init(&m1, &a);
     muthread_mutex_init(&m2, NULL);
 

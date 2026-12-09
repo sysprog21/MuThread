@@ -33,6 +33,7 @@ enum {
 enum {
     MUTHREAD_PRIO_NONE = 0,
     MUTHREAD_PRIO_INHERIT = 1,
+    MUTHREAD_PRIO_PROTECT = 2,
 };
 
 enum {
@@ -52,6 +53,7 @@ typedef struct {
 typedef struct {
     int type;
     int protocol;
+    int prioceiling;
 } muthread_mutexattr_t;
 
 typedef struct {
@@ -67,6 +69,7 @@ typedef struct {
      */
     uint8_t type;
     uint8_t protocol;
+    uint8_t prioceiling;
 } muthread_mutex_t;
 
 #define MUTHREAD_MUTEX_INITIALIZER {0}
@@ -92,6 +95,8 @@ int muthread_getschedparam(muthread_t thread,
 int muthread_mutexattr_init(muthread_mutexattr_t *attr);
 int muthread_mutexattr_settype(muthread_mutexattr_t *attr, int type);
 int muthread_mutexattr_setprotocol(muthread_mutexattr_t *attr, int protocol);
+int muthread_mutexattr_setprioceiling(muthread_mutexattr_t *attr,
+                                      int prioceiling);
 int muthread_mutex_init(muthread_mutex_t *mutex,
                         const muthread_mutexattr_t *attr);
 int muthread_mutex_destroy(muthread_mutex_t *mutex);

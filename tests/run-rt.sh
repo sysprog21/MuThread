@@ -10,7 +10,7 @@ runs=${3:-20}
 status=0
 run() { sudo timeout 30 taskset -c "$cpu" $RUN "$@"; }
 
-for proto in none inherit; do
+for proto in none inherit protect; do
     inverted=0
     for i in $(seq "$runs"); do
         out=$(run "$dir/test-prio-inversion" "$proto")
@@ -29,4 +29,5 @@ for proto in none inherit; do
         [ $inverted -eq 0 ] || status=1
     fi
 done
+run "$dir/test-pp-restore" || status=1
 exit $status

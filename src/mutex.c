@@ -1,5 +1,5 @@
 /* Mutexes: normal, error-checking and recursive types, each combinable with
- * the priority inheritance protocol.
+ * the priority inheritance or priority protection protocol.
  *
  * Without priority inheritance the futex word holds 0 (unlocked), 1 (locked)
  * or 2 (locked, waiters possible), the algorithm of "Mutex, Take 3" in
@@ -86,6 +86,7 @@ int muthread_mutexattr_init(muthread_mutexattr_t *attr)
 {
     attr->type = MUTHREAD_MUTEX_DEFAULT;
     attr->protocol = MUTHREAD_PRIO_NONE;
+    attr->prioceiling = 0;
     return 0;
 }
 
@@ -100,9 +101,19 @@ int muthread_mutexattr_settype(muthread_mutexattr_t *attr, int type)
 
 int muthread_mutexattr_setprotocol(muthread_mutexattr_t *attr, int protocol)
 {
-    if (protocol != MUTHREAD_PRIO_NONE && protocol != MUTHREAD_PRIO_INHERIT)
+    if (protocol != MUTHREAD_PRIO_NONE && protocol != MUTHREAD_PRIO_INHERIT &&
+        protocol != MUTHREAD_PRIO_PROTECT)
         return EINVAL;
     attr->protocol = protocol;
+    return 0;
+}
+
+int muthread_mutexattr_setprioceiling(muthread_mutexattr_t *attr,
+                                      int prioceiling)
+{
+    if (prioceiling < 1 || prioceiling > MU_PRIO_MAX)
+        return EINVAL;
+    attr->prioceiling = prioceiling;
     return 0;
 }
 
@@ -114,9 +125,12 @@ int muthread_mutex_init(muthread_mutex_t *mutex,
         muthread_mutexattr_init(&def);
         attr = &def;
     }
+    if (attr->protocol == MUTHREAD_PRIO_PROTECT && attr->prioceiling == 0)
+        return EINVAL;
     atomic_init(&mutex->futex, 0);
     mutex->type = (uint8_t) attr->type;
     mutex->protocol = (uint8_t) attr->protocol;
+    mutex->prioceiling = (uint8_t) attr->prioceiling;
     atomic_init(&mutex->owner, NULL);
     mutex->count = 0;
     return 0;
@@ -174,6 +188,21 @@ static int acquire(muthread_mutex_t *mutex, struct muthread *self, bool try)
             return r;
         }
         break;
+    case MUTHREAD_PRIO_PROTECT:
+        /* Raise the priority before waiting, so a lower-priority holder
+         * cannot be preempted by the threads this ceiling protects against.
+         */
+        if ((r = mu_pp_raise(self, mutex->prioceiling)) != 0)
+            return r;
+        if (try) {
+            if (!word_trylock(&mutex->futex)) {
+                mu_pp_lower(self, mutex->prioceiling);
+                return EBUSY;
+            }
+        } else {
+            word_lock(&mutex->futex);
+        }
+        break;
     default:
         if (try) {
             if (!word_trylock(&mutex->futex))
@@ -217,6 +246,10 @@ int muthread_mutex_unlock(muthread_mutex_t *mutex)
     switch (mutex->protocol) {
     case MUTHREAD_PRIO_INHERIT:
         return pi_unlock(&mutex->futex, self->tid);
+    case MUTHREAD_PRIO_PROTECT:
+        word_unlock(&mutex->futex);
+        mu_pp_lower(self, mutex->prioceiling);
+        return 0;
     default:
         word_unlock(&mutex->futex);
         return 0;

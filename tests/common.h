@@ -48,3 +48,12 @@ static inline int create_fifo(muthread_t *t, int priority, void *(*fn)(void *),
     muthread_attr_setschedparam(&attr, &p);
     return muthread_create(t, &attr, fn, arg);
 }
+
+/* The calling thread's priority as the kernel sees it. */
+static inline int current_priority(void)
+{
+    struct sched_param p;
+    int policy;
+    muthread_getschedparam(muthread_self(), &policy, &p);
+    return p.sched_priority;
+}

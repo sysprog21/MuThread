@@ -31,6 +31,11 @@ struct muthread {
     int start_abort;             /* the creator failed to set the scheduler */
     int policy;
     int base_priority;
+    /* Priority protection: number of held mutexes per ceiling, and the
+     * highest ceiling currently held.
+     */
+    int pp_max;
+    uint16_t pp_count[MU_PRIO_MAX + 1];
 };
 
 static inline long mu_futex(_Atomic uint32_t *uaddr, int op, uint32_t val,
@@ -54,3 +59,7 @@ static inline bool mu_policy_is_rt(int policy)
  * descriptor.
  */
 void mu_sched_load(struct muthread *self);
+
+/* Priority protection bookkeeping, see sched.c */
+int mu_pp_raise(struct muthread *self, int ceiling);
+void mu_pp_lower(struct muthread *self, int ceiling);
