@@ -1,5 +1,6 @@
 /* Condition variables: a bounded buffer with several producers and consumers,
- * with an ordinary mutex and with a priority-inheritance mutex.
+ * once with an ordinary mutex and once with a priority-inheritance mutex
+ * (which makes signal and broadcast use FUTEX_CMP_REQUEUE_PI).
  */
 
 #include "common.h"

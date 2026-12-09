@@ -74,6 +74,11 @@ typedef struct {
 
 typedef struct {
     _Atomic uint32_t seq;
+    /* Futex word of the priority-inheritance mutex used by the waiters, or
+     * NULL. Only its address is used, so a stale value after the mutex is
+     * destroyed is harmless: the kernel validates it.
+     */
+    _Atomic(_Atomic uint32_t *) pi_futex;
 } muthread_cond_t;
 
 #define MUTHREAD_MUTEX_INITIALIZER {0}
@@ -109,7 +114,10 @@ int muthread_mutex_lock(muthread_mutex_t *mutex);
 int muthread_mutex_trylock(muthread_mutex_t *mutex);
 int muthread_mutex_unlock(muthread_mutex_t *mutex);
 
-/* Condition variables.
+/* Condition variables. A condition variable used with a
+ * MUTHREAD_PRIO_INHERIT mutex hands waiters over with FUTEX_CMP_REQUEUE_PI,
+ * so they are woken in priority order and never wait on the mutex without
+ * the kernel knowing.
  *
  * A signal sent without holding the mutex may wake a higher-priority thread
  * that started waiting after the signal instead of one already waiting,

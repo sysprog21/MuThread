@@ -30,4 +30,5 @@ for proto in none inherit protect; do
     fi
 done
 run "$dir/test-pp-restore" || status=1
+run "$dir/test-prio-wake" || status=1
 exit $status
