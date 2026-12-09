@@ -5,6 +5,7 @@
 #   make MODE=hosted SANITIZE=thread      ... checked by ThreadSanitizer
 #   make MODE=hosted SANITIZE=address     ... by AddressSanitizer and UBSan
 #   make SANITIZE=undefined  native mode with UBSan in trap mode
+#   make MODE=pthread        the same tests on POSIX Threads, for comparison
 #
 #   make check               run the functional tests
 #   make check-rt CPU=1      run the real-time tests (uses sudo and taskset)
@@ -58,8 +59,11 @@ else ifeq ($(MODE),hosted)
             RUN := setarch $(ARCH) -R
         endif
     endif
+else ifeq ($(MODE),pthread)
+    CFLAGS += -D_GNU_SOURCE -DMUTHREAD_USE_PTHREAD -pthread
+    LDFLAGS += -pthread
 else
-    $(error MODE must be native or hosted)
+    $(error MODE must be native, hosted or pthread)
 endif
 
 TESTS := test-mutex test-counter test-cond test-join

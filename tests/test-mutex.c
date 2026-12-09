@@ -52,7 +52,15 @@ static void test_errorcheck(int protocol)
     CHECK_EQ(muthread_mutex_unlock(&m), EPERM); /* not locked */
     CHECK_EQ(muthread_mutex_lock(&m), 0);
     CHECK_EQ(muthread_mutex_lock(&m), EDEADLK);
-    CHECK_EQ(muthread_mutex_trylock(&m), EBUSY); /* POSIX: even for the owner */
+    /* POSIX requires EBUSY even for the owner. glibc 2.39 returns EDEADLK
+     * for a priority-inheritance mutex (nptl/pthread_mutex_trylock.c).
+     */
+#if defined(MUTHREAD_USE_PTHREAD)
+    if (protocol == MUTHREAD_PRIO_INHERIT)
+        CHECK_EQ(muthread_mutex_trylock(&m), EDEADLK);
+    else
+#endif
+        CHECK_EQ(muthread_mutex_trylock(&m), EBUSY);
     CHECK_EQ(run(try_from_other), EBUSY); /* must not block */
     CHECK_EQ(run(unlock_from_other), EPERM);
     CHECK_EQ(muthread_mutex_unlock(&m), 0);

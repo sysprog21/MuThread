@@ -1,5 +1,5 @@
 /* Helpers shared by the tests. Tests use only muthread.h so that they build in
- * native and hosted modes alike.
+ * native, hosted and pthread modes alike.
  */
 
 #pragma once
@@ -49,11 +49,18 @@ static inline int create_fifo(muthread_t *t, int priority, void *(*fn)(void *),
     return muthread_create(t, &attr, fn, arg);
 }
 
-/* The calling thread's priority as the kernel sees it. */
+/* The calling thread's priority as the kernel sees it. (glibc's
+ * pthread_getschedparam reports the thread's own priority, without the
+ * priority-protection boost.)
+ */
 static inline int current_priority(void)
 {
     struct sched_param p;
+#if defined(MUTHREAD_USE_PTHREAD)
+    sched_getparam(0, &p);
+#else
     int policy;
     muthread_getschedparam(muthread_self(), &policy, &p);
+#endif
     return p.sched_priority;
 }

@@ -1,13 +1,15 @@
 /*
  * MuThread: a small POSIX-like thread package for Linux on x86-64 and arm64.
  *
- * Two build modes share this header:
+ * Three build modes share this header:
  * - native (default): MuThread creates threads with clone(2) and runs without
  *   the C library. The program entry point, system calls and the thread
  *   pointer are all managed by MuThread.
  * - hosted (MUTHREAD_HOSTED): threads come from the C library's pthread_create,
  *   while mutexes and condition variables are MuThread's own. This mode exists
  *   so that ThreadSanitizer, AddressSanitizer and UBSan can check them.
+ * - pthread (MUTHREAD_USE_PTHREAD): every muthread_* name maps to the
+ *   corresponding POSIX Threads function, for comparison.
  *
  * Functions return 0 on success or a positive error number, as POSIX Threads
  * functions do.
@@ -19,6 +21,82 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#if defined(MUTHREAD_USE_PTHREAD)
+
+#include <errno.h>
+#include <pthread.h>
+#include <sched.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+#include <unistd.h>
+
+typedef pthread_t muthread_t;
+typedef pthread_attr_t muthread_attr_t;
+typedef pthread_mutex_t muthread_mutex_t;
+typedef pthread_mutexattr_t muthread_mutexattr_t;
+typedef pthread_cond_t muthread_cond_t;
+
+#define MUTHREAD_MUTEX_NORMAL PTHREAD_MUTEX_NORMAL
+#define MUTHREAD_MUTEX_ERRORCHECK PTHREAD_MUTEX_ERRORCHECK
+#define MUTHREAD_MUTEX_RECURSIVE PTHREAD_MUTEX_RECURSIVE
+#define MUTHREAD_MUTEX_DEFAULT PTHREAD_MUTEX_DEFAULT
+#define MUTHREAD_PRIO_NONE PTHREAD_PRIO_NONE
+#define MUTHREAD_PRIO_INHERIT PTHREAD_PRIO_INHERIT
+#define MUTHREAD_PRIO_PROTECT PTHREAD_PRIO_PROTECT
+#define MUTHREAD_INHERIT_SCHED PTHREAD_INHERIT_SCHED
+#define MUTHREAD_EXPLICIT_SCHED PTHREAD_EXPLICIT_SCHED
+#define MUTHREAD_MUTEX_INITIALIZER PTHREAD_MUTEX_INITIALIZER
+#define MUTHREAD_COND_INITIALIZER PTHREAD_COND_INITIALIZER
+
+#define muthread_attr_init pthread_attr_init
+#define muthread_attr_setstacksize pthread_attr_setstacksize
+#define muthread_attr_setschedpolicy pthread_attr_setschedpolicy
+#define muthread_attr_setschedparam pthread_attr_setschedparam
+#define muthread_attr_setinheritsched pthread_attr_setinheritsched
+#define muthread_create pthread_create
+#define muthread_join pthread_join
+#define muthread_self pthread_self
+#define muthread_getschedparam pthread_getschedparam
+#define muthread_mutexattr_init pthread_mutexattr_init
+#define muthread_mutexattr_settype pthread_mutexattr_settype
+#define muthread_mutexattr_setprotocol pthread_mutexattr_setprotocol
+#define muthread_mutexattr_setprioceiling pthread_mutexattr_setprioceiling
+#define muthread_mutex_init pthread_mutex_init
+#define muthread_mutex_destroy pthread_mutex_destroy
+#define muthread_mutex_lock pthread_mutex_lock
+#define muthread_mutex_trylock pthread_mutex_trylock
+#define muthread_mutex_unlock pthread_mutex_unlock
+#define muthread_cond_init(c) pthread_cond_init(c, NULL)
+#define muthread_cond_wait pthread_cond_wait
+#define muthread_cond_signal pthread_cond_signal
+#define muthread_cond_broadcast pthread_cond_broadcast
+
+#define muprint printf
+#define mumalloc malloc
+#define mufree free
+
+static inline uint64_t mutime_ns(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t) ts.tv_sec * 1000000000u + (uint64_t) ts.tv_nsec;
+}
+
+static inline void musleep_until(uint64_t deadline_ns)
+{
+    struct timespec ts = {.tv_sec = (time_t) (deadline_ns / 1000000000u),
+                          .tv_nsec = (long) (deadline_ns % 1000000000u)};
+    while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, NULL) == EINTR)
+        ;
+}
+
+static inline void musleep_ns(uint64_t ns)
+{
+    musleep_until(mutime_ns() + ns);
+}
+
+#else /* native and hosted modes */
 
 #if defined(MUTHREAD_HOSTED)
 #include <errno.h>
@@ -146,6 +224,7 @@ uint64_t mutime_ns(void);
 void musleep_until(uint64_t deadline_ns);
 void musleep_ns(uint64_t ns);
 
+#endif
 
 static inline void musleep(unsigned int seconds)
 {
