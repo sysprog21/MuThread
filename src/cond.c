@@ -87,8 +87,12 @@ static int wake(muthread_cond_t *cond, long nr_requeue)
                 break; /* e.g. a stale binding: fall back to a plain wake */
         }
     }
-    /* FUTEX_WAKE also removes waiters blocked in FUTEX_WAIT_REQUEUE_PI;
-     * they then take the mutex in user space.
+    /* No priority-inheritance binding, or a stale one (the waiters now use
+     * FUTEX_WAIT, so the kernel refused the requeue with EINVAL). FUTEX_WAKE
+     * reaches only FUTEX_WAIT sleepers: the kernel rejects it with EINVAL
+     * when a waiter sleeps in FUTEX_WAIT_REQUEUE_PI (futex_wake() in
+     * kernel/futex/waitwake.c), even though FUTEX_WAIT_REQUEUE_PI(2const)
+     * says otherwise.
      */
     mu_futex(&cond->seq, FUTEX_WAKE_PRIVATE, nr_requeue ? INT_MAX_ : 1, 0, NULL,
              0);
