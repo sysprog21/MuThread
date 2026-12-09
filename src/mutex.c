@@ -54,7 +54,7 @@ static int pi_lock(_Atomic uint32_t *f, uint32_t tid)
      * atomic compare-and-swap, which continues the release sequence of the
      * previous owner's release operation (see pi_unlock). Reading the word
      * with acquire order therefore synchronizes with that owner in the C
-     * memory model.
+     * memory model, and ThreadSanitizer sees the same ordering.
      */
     (void) atomic_load_explicit(f, memory_order_acquire);
     return 0;

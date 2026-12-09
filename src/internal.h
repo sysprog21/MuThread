@@ -36,6 +36,7 @@ struct muthread {
      */
     int pp_max;
     uint16_t pp_count[MU_PRIO_MAX + 1];
+    void *hosted; /* pthread_t of the underlying thread in hosted mode */
 };
 
 static inline long mu_futex(_Atomic uint32_t *uaddr, int op, uint32_t val,

@@ -1,9 +1,13 @@
 /*
  * MuThread: a small POSIX-like thread package for Linux on x86-64 and arm64.
  *
- * MuThread creates threads with clone(2) and runs without the C library. The
- * program entry point, system calls and the thread pointer are all managed by
- * MuThread.
+ * Two build modes share this header:
+ * - native (default): MuThread creates threads with clone(2) and runs without
+ *   the C library. The program entry point, system calls and the thread
+ *   pointer are all managed by MuThread.
+ * - hosted (MUTHREAD_HOSTED): threads come from the C library's pthread_create,
+ *   while mutexes and condition variables are MuThread's own. This mode exists
+ *   so that ThreadSanitizer, AddressSanitizer and UBSan can check them.
  *
  * Functions return 0 on success or a positive error number, as POSIX Threads
  * functions do.
@@ -16,12 +20,17 @@
 #include <stdint.h>
 
 
+#if defined(MUTHREAD_HOSTED)
+#include <errno.h>
+#include <sched.h>
+#else
 #include <linux/errno.h>
 #include <linux/sched.h> /* SCHED_* */
 
 struct sched_param {
     int sched_priority;
 };
+#endif
 
 enum {
     MUTHREAD_MUTEX_NORMAL = 0,
@@ -129,7 +138,7 @@ int muthread_cond_wait(muthread_cond_t *cond, muthread_mutex_t *mutex);
 int muthread_cond_signal(muthread_cond_t *cond);
 int muthread_cond_broadcast(muthread_cond_t *cond);
 
-/* Utilities that need no C library */
+/* Utilities that work in every mode */
 int muprint(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void *mumalloc(size_t size);
 void mufree(void *ptr);

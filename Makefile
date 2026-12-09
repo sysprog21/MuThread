@@ -1,6 +1,9 @@
 # MuThread build
 #
 #   make                     native mode (no C library), with $(CC)
+#   make MODE=hosted         MuThread mutexes on C library threads
+#   make MODE=hosted SANITIZE=thread      ... checked by ThreadSanitizer
+#   make MODE=hosted SANITIZE=address     ... by AddressSanitizer and UBSan
 #   make SANITIZE=undefined  native mode with UBSan in trap mode
 #
 #   make check               run the functional tests
@@ -38,8 +41,25 @@ ifeq ($(MODE),native)
     else ifneq ($(SANITIZE),)
         $(error native mode supports SANITIZE=undefined only)
     endif
+else ifeq ($(MODE),hosted)
+    CFLAGS += -D_GNU_SOURCE -DMUTHREAD_HOSTED -pthread
+    LDFLAGS += -pthread
+    SRCS := src/thread_hosted.c src/mutex.c src/cond.c src/sched.c src/util.c
+    ifneq ($(SANITIZE),)
+        CFLAGS += -fsanitize=$(SANITIZE) -fno-omit-frame-pointer
+        LDFLAGS += -fsanitize=$(SANITIZE)
+        ifeq ($(SANITIZE),address)
+            CFLAGS += -fsanitize=undefined -fno-sanitize-recover=all
+            LDFLAGS += -fsanitize=undefined
+        endif
+        ifeq ($(SANITIZE),thread)
+            # ThreadSanitizer rejects the wide mmap randomization of recent
+            # kernels ("unexpected memory mapping"); run without it.
+            RUN := setarch $(ARCH) -R
+        endif
+    endif
 else
-    $(error MODE must be native)
+    $(error MODE must be native or hosted)
 endif
 
 TESTS := test-mutex test-counter test-cond test-join

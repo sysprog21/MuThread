@@ -6,10 +6,14 @@
 
 #include "internal.h"
 
+#if defined(MUTHREAD_HOSTED)
+#include <stdlib.h>
+#else
 #include <linux/mman.h>
+#endif
 
 /* Kernel ABI values, defined here to avoid mixing kernel and C library
- * headers. struct mu_timespec matches the 64-bit kernel's
+ * headers in hosted mode. struct mu_timespec matches the 64-bit kernel's
  * struct __kernel_timespec.
  */
 #define MU_CLOCK_MONOTONIC 1
@@ -138,6 +142,20 @@ void musleep_ns(uint64_t ns)
     musleep_until(mutime_ns() + ns);
 }
 
+#if defined(MUTHREAD_HOSTED)
+
+void *mumalloc(size_t size)
+{
+    return malloc(size);
+}
+
+void mufree(void *ptr)
+{
+    free(ptr);
+}
+
+#else
+
 /* Each allocation is its own anonymous mapping. The 16-byte header keeps the
  * mapping size and preserves 16-byte alignment of the returned block.
  */
@@ -162,3 +180,4 @@ void mufree(void *ptr)
     mu_syscall2(__NR_munmap, base, *(size_t *) base);
 }
 
+#endif
