@@ -27,6 +27,10 @@ struct muthread {
     void *stack;
     size_t stack_size;
     _Atomic uint32_t done;       /* set with release order when fn returns */
+    _Atomic uint32_t start_gate; /* 0 until the creator releases the thread */
+    int start_abort;             /* the creator failed to set the scheduler */
+    int policy;
+    int base_priority;
 };
 
 static inline long mu_futex(_Atomic uint32_t *uaddr, int op, uint32_t val,
@@ -40,3 +44,13 @@ static inline uint32_t mu_gettid(void)
 {
     return (uint32_t) mu_syscall0(__NR_gettid);
 }
+
+static inline bool mu_policy_is_rt(int policy)
+{
+    return policy == SCHED_FIFO || policy == SCHED_RR;
+}
+
+/* Read the scheduling policy and priority of the calling thread into the
+ * descriptor.
+ */
+void mu_sched_load(struct muthread *self);

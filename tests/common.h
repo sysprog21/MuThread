@@ -35,3 +35,16 @@ static inline int report(const char *name)
     muprint("%s: %s\n", name, failures ? "FAIL" : "PASS");
     return failures ? 1 : 0;
 }
+
+/* Create a SCHED_FIFO thread. Returns EPERM without the needed privilege. */
+static inline int create_fifo(muthread_t *t, int priority, void *(*fn)(void *),
+                              void *arg)
+{
+    muthread_attr_t attr;
+    struct sched_param p = {.sched_priority = priority};
+    muthread_attr_init(&attr);
+    muthread_attr_setinheritsched(&attr, MUTHREAD_EXPLICIT_SCHED);
+    muthread_attr_setschedpolicy(&attr, SCHED_FIFO);
+    muthread_attr_setschedparam(&attr, &p);
+    return muthread_create(t, &attr, fn, arg);
+}

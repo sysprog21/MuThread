@@ -17,6 +17,11 @@
 
 
 #include <linux/errno.h>
+#include <linux/sched.h> /* SCHED_* */
+
+struct sched_param {
+    int sched_priority;
+};
 
 enum {
     MUTHREAD_MUTEX_NORMAL = 0,
@@ -25,10 +30,18 @@ enum {
     MUTHREAD_MUTEX_DEFAULT = MUTHREAD_MUTEX_NORMAL,
 };
 
+enum {
+    MUTHREAD_INHERIT_SCHED = 0,
+    MUTHREAD_EXPLICIT_SCHED = 1,
+};
+
 typedef struct muthread *muthread_t;
 
 typedef struct {
     size_t stack_size;
+    int inherit;
+    int policy;
+    int priority;
 } muthread_attr_t;
 
 typedef struct {
@@ -51,12 +64,19 @@ typedef struct {
 /* Threads */
 int muthread_attr_init(muthread_attr_t *attr);
 int muthread_attr_setstacksize(muthread_attr_t *attr, size_t size);
+int muthread_attr_setschedpolicy(muthread_attr_t *attr, int policy);
+int muthread_attr_setschedparam(muthread_attr_t *attr,
+                                const struct sched_param *param);
+int muthread_attr_setinheritsched(muthread_attr_t *attr, int inherit);
 int muthread_create(muthread_t *thread,
                     const muthread_attr_t *attr,
                     void *(*fn)(void *),
                     void *arg);
 int muthread_join(muthread_t thread, void **retval);
 muthread_t muthread_self(void);
+int muthread_getschedparam(muthread_t thread,
+                           int *policy,
+                           struct sched_param *param);
 
 /* Mutexes */
 int muthread_mutexattr_init(muthread_mutexattr_t *attr);

@@ -3,7 +3,7 @@
  */
 
 #include <linux/mman.h>
-#include <linux/sched.h> /* CLONE_* */
+#include <linux/sched.h>
 
 #include "internal.h"
 
@@ -54,6 +54,7 @@ void mu_start(long *sp)
     main_thread.self = &main_thread;
     main_thread.tid = mu_gettid();
     atomic_init(&main_thread.tid_futex, main_thread.tid);
+    mu_sched_load(&main_thread);
     set_thread_pointer(&main_thread);
     exit_group(main(argc, argv, envp));
 }
@@ -66,6 +67,9 @@ muthread_t muthread_self(void)
 int muthread_attr_init(muthread_attr_t *attr)
 {
     attr->stack_size = DEFAULT_STACK_SIZE;
+    attr->inherit = MUTHREAD_INHERIT_SCHED;
+    attr->policy = 0;
+    attr->priority = 0;
     return 0;
 }
 
@@ -77,11 +81,46 @@ int muthread_attr_setstacksize(muthread_attr_t *attr, size_t size)
     return 0;
 }
 
+int muthread_attr_setschedpolicy(muthread_attr_t *attr, int policy)
+{
+    if (policy != 0 && policy != SCHED_FIFO && policy != SCHED_RR &&
+        policy != SCHED_BATCH && policy != SCHED_IDLE)
+        return EINVAL;
+    attr->policy = policy;
+    return 0;
+}
+
+int muthread_attr_setschedparam(muthread_attr_t *attr,
+                                const struct sched_param *param)
+{
+    if (param->sched_priority < 0 || param->sched_priority > MU_PRIO_MAX)
+        return EINVAL;
+    attr->priority = param->sched_priority;
+    return 0;
+}
+
+int muthread_attr_setinheritsched(muthread_attr_t *attr, int inherit)
+{
+    if (inherit != MUTHREAD_INHERIT_SCHED && inherit != MUTHREAD_EXPLICIT_SCHED)
+        return EINVAL;
+    attr->inherit = inherit;
+    return 0;
+}
+
 static __attribute__((noreturn)) void thread_entry(void *arg)
 {
     struct muthread *self = arg;
 
-    self->retval = self->fn(self->arg);
+    /* Wait until the creator has set the scheduling parameters, so the
+     * thread never runs with the wrong policy or priority.
+     */
+    while (atomic_load_explicit(&self->start_gate, memory_order_acquire) == 0)
+        mu_futex(&self->start_gate, FUTEX_WAIT_PRIVATE, 0, 0, NULL, 0);
+
+    if (!self->start_abort) {
+        mu_sched_load(self);
+        self->retval = self->fn(self->arg);
+    }
     /* The kernel clears tid_futex with a plain store, which carries no
      * ordering in the C memory model; this release store does, so join
      * sees retval and everything else the thread wrote.
@@ -93,6 +132,13 @@ static __attribute__((noreturn)) void thread_entry(void *arg)
      */
     for (;;)
         mu_syscall1(__NR_exit, 0);
+}
+
+static int set_scheduler(uint32_t tid, int policy, int priority)
+{
+    struct sched_param p = {.sched_priority = priority};
+    long r = mu_syscall3(__NR_sched_setscheduler, tid, policy, &p);
+    return r < 0 ? (int) -r : 0;
 }
 
 int muthread_create(muthread_t *thread,
@@ -136,8 +182,6 @@ int muthread_create(muthread_t *thread,
         return EAGAIN;
     }
 
-    *thread = t; /* the child may read the handle as soon as it runs */
-
     unsigned long flags = CLONE_VM | CLONE_FS | CLONE_FILES | CLONE_SIGHAND |
                           CLONE_THREAD | CLONE_SYSVSEM | CLONE_SETTLS |
                           CLONE_PARENT_SETTID | CLONE_CHILD_CLEARTID;
@@ -148,7 +192,27 @@ int muthread_create(muthread_t *thread,
         mufree(t);
         return (int) -tid;
     }
-    t->tid = (uint32_t) tid;
+    t->tid = (uint32_t) tid; /* published to the child by the start gate */
+
+    /* The child inherited the creator's scheduling parameters; replace them
+     * when explicit ones were requested.
+     */
+    int r = 0;
+    if (attr->inherit == MUTHREAD_EXPLICIT_SCHED)
+        r = set_scheduler((uint32_t) tid, attr->policy, attr->priority);
+
+    /* Publish the handle before the child can run, so the child may read
+     * it through the caller's variable, as with pthread_create.
+     */
+    *thread = t;
+    t->start_abort = r != 0;
+    atomic_store_explicit(&t->start_gate, 1, memory_order_release);
+    mu_futex(&t->start_gate, FUTEX_WAKE_PRIVATE, 1, 0, NULL, 0);
+
+    if (r) {
+        muthread_join(t, NULL);
+        return r;
+    }
     return 0;
 }
 

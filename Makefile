@@ -31,7 +31,7 @@ ifeq ($(MODE),native)
     else
         $(error unsupported architecture $(ARCH))
     endif
-    SRCS := src/thread.c src/mutex.c src/util.c $(ASM)
+    SRCS := src/thread.c src/mutex.c src/sched.c src/util.c $(ASM)
     ifeq ($(SANITIZE),undefined)
         CFLAGS += -fsanitize=undefined -fsanitize-trap=all
     else ifneq ($(SANITIZE),)
