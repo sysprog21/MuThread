@@ -1,19 +1,23 @@
 /* Mutexes.
  *
- * The futex word holds 0 (unlocked) or 1 (locked). The two states cannot tell
- * whether anyone waits, so every unlock has to issue FUTEX_WAKE.
+ * The futex word holds 0 (unlocked), 1 (locked) or 2 (locked, waiters
+ * possible), the algorithm of "Mutex, Take 3" in Ulrich Drepper's "Futexes
+ * Are Tricky".
  */
 
 #include "internal.h"
 
 static void word_lock(_Atomic uint32_t *f)
 {
-    for (;;) {
-        uint32_t c = 0;
-        if (atomic_compare_exchange_strong_explicit(
-                f, &c, 1, memory_order_acquire, memory_order_relaxed))
-            return;
-        mu_futex(f, FUTEX_WAIT_PRIVATE, 1, 0, NULL, 0);
+    uint32_t c = 0;
+    if (atomic_compare_exchange_strong_explicit(f, &c, 1, memory_order_acquire,
+                                                memory_order_relaxed))
+        return;
+    if (c != 2)
+        c = atomic_exchange_explicit(f, 2, memory_order_acquire);
+    while (c != 0) {
+        mu_futex(f, FUTEX_WAIT_PRIVATE, 2, 0, NULL, 0);
+        c = atomic_exchange_explicit(f, 2, memory_order_acquire);
     }
 }
 
@@ -26,8 +30,8 @@ static bool word_trylock(_Atomic uint32_t *f)
 
 static void word_unlock(_Atomic uint32_t *f)
 {
-    atomic_store_explicit(f, 0, memory_order_release);
-    mu_futex(f, FUTEX_WAKE_PRIVATE, 1, 0, NULL, 0);
+    if (atomic_exchange_explicit(f, 0, memory_order_release) == 2)
+        mu_futex(f, FUTEX_WAKE_PRIVATE, 1, 0, NULL, 0);
 }
 
 int muthread_mutexattr_init(muthread_mutexattr_t *attr)

@@ -29,7 +29,7 @@ typedef struct {
 } muthread_mutexattr_t;
 
 typedef struct {
-    /* 0 unlocked, 1 locked */
+    /* 0 unlocked, 1 locked, 2 locked with possible waiters */
     _Atomic uint32_t futex;
 } muthread_mutex_t;
 
