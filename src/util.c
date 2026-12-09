@@ -43,8 +43,20 @@ static void put_str(struct buf *b, const char *s)
         put(b, *s++);
 }
 
+struct spec {
+    int width;
+    bool left; /* '-' flag */
+    bool zero; /* '0' flag */
+};
+
+static void pad(struct buf *b, int n, char c)
+{
+    while (n-- > 0)
+        put(b, c);
+}
+
 static void put_num(struct buf *b, unsigned long long v, unsigned base,
-                    bool negative)
+                    bool negative, struct spec sp)
 {
     char tmp[24];
     int n = 0;
@@ -52,13 +64,35 @@ static void put_num(struct buf *b, unsigned long long v, unsigned base,
         tmp[n++] = "0123456789abcdef"[v % base];
         v /= base;
     } while (v);
+    int len = n + negative;
+    if (!sp.left && !sp.zero)
+        pad(b, sp.width - len, ' ');
     if (negative)
         put(b, '-');
+    if (!sp.left && sp.zero)
+        pad(b, sp.width - len, '0');
     while (n)
         put(b, tmp[--n]);
+    if (sp.left)
+        pad(b, sp.width - len, ' ');
 }
 
-/* Supports %d %i %u %x %s %c %p %% with the l and ll length modifiers. The
+static void put_padded_str(struct buf *b, const char *s, struct spec sp)
+{
+    if (!s)
+        s = "(null)";
+    int len = 0;
+    while (s[len])
+        len++;
+    if (!sp.left)
+        pad(b, sp.width - len, ' ');
+    put_str(b, s);
+    if (sp.left)
+        pad(b, sp.width - len, ' ');
+}
+
+/* Supports %d %i %u %x %s %c %p %% with the '-' and '0' flags, a field
+ * width, and the l and ll length modifiers. The
  * whole line is emitted with a single write(2), so lines printed by
  * concurrent threads do not interleave.
  */
@@ -72,9 +106,20 @@ int muprint(const char *fmt, ...)
             put(&b, *p);
             continue;
         }
+        struct spec sp = {0};
+        for (p++; *p == '-' || *p == '0'; p++) {
+            if (*p == '-')
+                sp.left = true;
+            else
+                sp.zero = true;
+        }
+        while (*p >= '0' && *p <= '9')
+            sp.width = sp.width * 10 + (*p++ - '0');
         int lng = 0;
-        while (*++p == 'l')
+        while (*p == 'l') {
             lng++;
+            p++;
+        }
         switch (*p) {
         case 'd':
         case 'i': {
@@ -83,7 +128,7 @@ int muprint(const char *fmt, ...)
                                      : va_arg(ap, int);
             put_num(&b, v < 0 ? 0ULL - (unsigned long long) v
                               : (unsigned long long) v,
-                    10, v < 0);
+                    10, v < 0, sp);
             break;
         }
         case 'u':
@@ -91,15 +136,16 @@ int muprint(const char *fmt, ...)
             unsigned long long v = lng >= 2   ? va_arg(ap, unsigned long long)
                                    : lng == 1 ? va_arg(ap, unsigned long)
                                               : va_arg(ap, unsigned);
-            put_num(&b, v, *p == 'x' ? 16 : 10, false);
+            put_num(&b, v, *p == 'x' ? 16 : 10, false, sp);
             break;
         }
         case 'p':
             put_str(&b, "0x");
-            put_num(&b, (uintptr_t) va_arg(ap, void *), 16, false);
+            put_num(&b, (uintptr_t) va_arg(ap, void *), 16, false,
+                    (struct spec){0});
             break;
         case 's':
-            put_str(&b, va_arg(ap, const char *));
+            put_padded_str(&b, va_arg(ap, const char *), sp);
             break;
         case 'c':
             put(&b, (char) va_arg(ap, int));

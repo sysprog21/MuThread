@@ -66,7 +66,7 @@ else
     $(error MODE must be native, hosted or pthread)
 endif
 
-TESTS := test-mutex test-counter test-cond test-join
+TESTS := test-mutex test-counter test-cond test-join test-print
 RT_TESTS := test-prio-inversion test-pp-restore test-prio-wake
 PROGS := $(TESTS) $(RT_TESTS) bench
 BINS := $(addprefix $(OUT)/,$(PROGS))
