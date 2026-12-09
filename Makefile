@@ -4,6 +4,7 @@
 #   make SANITIZE=undefined  native mode with UBSan in trap mode
 #
 #   make check               run the functional tests
+#   make check-rt CPU=1      run the real-time tests (uses sudo and taskset)
 
 MODE ?= native
 SANITIZE ?=
@@ -42,7 +43,8 @@ else
 endif
 
 TESTS := test-mutex test-counter test-join
-PROGS := $(TESTS) bench
+RT_TESTS := test-prio-inversion
+PROGS := $(TESTS) $(RT_TESTS) bench
 BINS := $(addprefix $(OUT)/,$(PROGS))
 OBJS := $(patsubst src/%,$(OUT)/lib/%.o,$(SRCS))
 
@@ -59,8 +61,12 @@ $(OUT)/%: tests/%.c tests/common.h include/muthread.h $(OBJS)
 check: $(BINS)
 	RUN="$(RUN)" tests/run.sh $(OUT) $(TESTS)
 
+CPU ?= 1
+check-rt: $(BINS)
+	RUN="$(RUN)" tests/run-rt.sh $(OUT) $(CPU)
+
 clean:
 	rm -rf build
 
-.PHONY: all check clean
+.PHONY: all check check-rt clean
 .SECONDARY:

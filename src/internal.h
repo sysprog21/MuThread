@@ -20,7 +20,7 @@ struct muthread {
      * wake-up, through CLONE_CHILD_CLEARTID when the thread exits.
      */
     _Atomic uint32_t tid_futex;
-    uint32_t tid; /* stable copy of the thread ID, set by the creator */
+    uint32_t tid; /* stable copy, set by the creator; used by the PI futex */
     void *(*fn)(void *);
     void *arg;
     void *retval;

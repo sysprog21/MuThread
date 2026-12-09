@@ -26,14 +26,18 @@ static void *worker(void *arg)
     return NULL;
 }
 
-static void run(const char *name, int type)
+static void run(const char *name, int type, int protocol)
 {
     muthread_mutexattr_t a;
     muthread_mutexattr_init(&a);
     muthread_mutexattr_settype(&a, type);
+    muthread_mutexattr_setprotocol(&a, protocol);
     CHECK_EQ(muthread_mutex_init(&m, &a), 0);
 
-    iters = ITERS;
+    /* The PI futex slow path goes through the kernel's rt_mutex on every
+     * contended hand-over, so use fewer iterations there.
+     */
+    iters = protocol == MUTHREAD_PRIO_INHERIT ? ITERS / 10 : ITERS;
     counter = 0;
     muthread_t t[THREADS];
     long depth = type == MUTHREAD_MUTEX_RECURSIVE ? 2 : 1;
@@ -49,8 +53,10 @@ static void run(const char *name, int type)
 
 int main(void)
 {
-    run("normal", MUTHREAD_MUTEX_NORMAL);
-    run("errorcheck", MUTHREAD_MUTEX_ERRORCHECK);
-    run("recursive", MUTHREAD_MUTEX_RECURSIVE);
+    run("normal", MUTHREAD_MUTEX_NORMAL, MUTHREAD_PRIO_NONE);
+    run("errorcheck", MUTHREAD_MUTEX_ERRORCHECK, MUTHREAD_PRIO_NONE);
+    run("recursive", MUTHREAD_MUTEX_RECURSIVE, MUTHREAD_PRIO_NONE);
+    run("normal + inherit", MUTHREAD_MUTEX_NORMAL, MUTHREAD_PRIO_INHERIT);
+    run("recursive + inherit", MUTHREAD_MUTEX_RECURSIVE, MUTHREAD_PRIO_INHERIT);
     return report("test-counter");
 }

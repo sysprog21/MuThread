@@ -28,26 +28,27 @@ static long run(void *(*fn)(void *))
     return (long) ret;
 }
 
-static void init(int type)
+static void init(int type, int protocol)
 {
     muthread_mutexattr_t a;
     muthread_mutexattr_init(&a);
     CHECK_EQ(muthread_mutexattr_settype(&a, type), 0);
+    CHECK_EQ(muthread_mutexattr_setprotocol(&a, protocol), 0);
     CHECK_EQ(muthread_mutex_init(&m, &a), 0);
 }
 
-static void test_normal(void)
+static void test_normal(int protocol)
 {
-    init(MUTHREAD_MUTEX_NORMAL);
+    init(MUTHREAD_MUTEX_NORMAL, protocol);
     CHECK_EQ(muthread_mutex_trylock(&m), 0);
     CHECK_EQ(run(try_from_other), EBUSY);
     CHECK_EQ(muthread_mutex_unlock(&m), 0);
     CHECK_EQ(run(try_from_other), 0); /* the other thread exits holding it */
 }
 
-static void test_errorcheck(void)
+static void test_errorcheck(int protocol)
 {
-    init(MUTHREAD_MUTEX_ERRORCHECK);
+    init(MUTHREAD_MUTEX_ERRORCHECK, protocol);
     CHECK_EQ(muthread_mutex_unlock(&m), EPERM); /* not locked */
     CHECK_EQ(muthread_mutex_lock(&m), 0);
     CHECK_EQ(muthread_mutex_lock(&m), EDEADLK);
@@ -58,9 +59,9 @@ static void test_errorcheck(void)
     CHECK_EQ(muthread_mutex_unlock(&m), EPERM);
 }
 
-static void test_recursive(void)
+static void test_recursive(int protocol)
 {
-    init(MUTHREAD_MUTEX_RECURSIVE);
+    init(MUTHREAD_MUTEX_RECURSIVE, protocol);
     CHECK_EQ(muthread_mutex_lock(&m), 0);
     CHECK_EQ(muthread_mutex_lock(&m), 0);
     CHECK_EQ(muthread_mutex_trylock(&m), 0);
@@ -77,8 +78,11 @@ static void test_recursive(void)
 
 int main(void)
 {
-    test_normal();
-    test_errorcheck();
-    test_recursive();
+    const int protocols[] = {MUTHREAD_PRIO_NONE, MUTHREAD_PRIO_INHERIT};
+    for (int i = 0; i < 2; i++) {
+        test_normal(protocols[i]);
+        test_errorcheck(protocols[i]);
+        test_recursive(protocols[i]);
+    }
     return report("test-mutex");
 }

@@ -3,7 +3,7 @@
  * items; each item costs a computation outside the lock and flips one bit
  * of a shared array inside it.
  *
- * Usage: bench [-t threads] [-n size] [-m repeat]
+ * Usage: bench [-t threads] [-n size] [-m repeat] [-p none|inherit]
  */
 
 #include "common.h"
@@ -39,6 +39,7 @@ static long parse(const char *s)
 int main(int argc, char **argv)
 {
     long threads = 1, n = 1000000, m = 100;
+    int protocol = MUTHREAD_PRIO_NONE;
     for (int i = 1; i + 1 < argc; i += 2) {
         if (argv[i][1] == 't')
             threads = parse(argv[i + 1]);
@@ -46,9 +47,14 @@ int main(int argc, char **argv)
             n = parse(argv[i + 1]);
         else if (argv[i][1] == 'm')
             m = parse(argv[i + 1]);
+        else if (argv[i][1] == 'p' && argv[i + 1][0] == 'i')
+            protocol = MUTHREAD_PRIO_INHERIT;
     }
 
-    muthread_mutex_init(&lock, NULL);
+    muthread_mutexattr_t a;
+    muthread_mutexattr_init(&a);
+    muthread_mutexattr_setprotocol(&a, protocol);
+    muthread_mutex_init(&lock, &a);
 
     size_t words = (size_t) (n + 63) / 64;
     uint64_t *bits = mumalloc(words * sizeof(uint64_t));

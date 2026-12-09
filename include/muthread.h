@@ -31,6 +31,11 @@ enum {
 };
 
 enum {
+    MUTHREAD_PRIO_NONE = 0,
+    MUTHREAD_PRIO_INHERIT = 1,
+};
+
+enum {
     MUTHREAD_INHERIT_SCHED = 0,
     MUTHREAD_EXPLICIT_SCHED = 1,
 };
@@ -46,10 +51,14 @@ typedef struct {
 
 typedef struct {
     int type;
+    int protocol;
 } muthread_mutexattr_t;
 
 typedef struct {
-    /* 0 unlocked, 1 locked, 2 locked with possible waiters */
+    /* Futex word. With MUTHREAD_PRIO_INHERIT it follows the kernel's PI futex
+     * protocol (0 or the owner's TID, plus FUTEX_WAITERS); otherwise 0 means
+     * unlocked, 1 locked, 2 locked with possible waiters.
+     */
     _Atomic uint32_t futex;
     _Atomic(muthread_t) owner;
     unsigned long count; /* recursion depth, only touched by the owner */
@@ -57,6 +66,7 @@ typedef struct {
      * loads never reads the atomic word with a plain access.
      */
     uint8_t type;
+    uint8_t protocol;
 } muthread_mutex_t;
 
 #define MUTHREAD_MUTEX_INITIALIZER {0}
@@ -81,6 +91,7 @@ int muthread_getschedparam(muthread_t thread,
 /* Mutexes */
 int muthread_mutexattr_init(muthread_mutexattr_t *attr);
 int muthread_mutexattr_settype(muthread_mutexattr_t *attr, int type);
+int muthread_mutexattr_setprotocol(muthread_mutexattr_t *attr, int protocol);
 int muthread_mutex_init(muthread_mutex_t *mutex,
                         const muthread_mutexattr_t *attr);
 int muthread_mutex_destroy(muthread_mutex_t *mutex);
