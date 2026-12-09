@@ -18,6 +18,13 @@
 
 #include <linux/errno.h>
 
+enum {
+    MUTHREAD_MUTEX_NORMAL = 0,
+    MUTHREAD_MUTEX_ERRORCHECK = 1,
+    MUTHREAD_MUTEX_RECURSIVE = 2,
+    MUTHREAD_MUTEX_DEFAULT = MUTHREAD_MUTEX_NORMAL,
+};
+
 typedef struct muthread *muthread_t;
 
 typedef struct {
@@ -25,12 +32,18 @@ typedef struct {
 } muthread_attr_t;
 
 typedef struct {
-    int unused; /* no attributes yet */
+    int type;
 } muthread_mutexattr_t;
 
 typedef struct {
     /* 0 unlocked, 1 locked, 2 locked with possible waiters */
     _Atomic uint32_t futex;
+    _Atomic(muthread_t) owner;
+    unsigned long count; /* recursion depth, only touched by the owner */
+    /* Kept away from the futex word, so that a compiler merging adjacent
+     * loads never reads the atomic word with a plain access.
+     */
+    uint8_t type;
 } muthread_mutex_t;
 
 #define MUTHREAD_MUTEX_INITIALIZER {0}
@@ -47,6 +60,7 @@ muthread_t muthread_self(void);
 
 /* Mutexes */
 int muthread_mutexattr_init(muthread_mutexattr_t *attr);
+int muthread_mutexattr_settype(muthread_mutexattr_t *attr, int type);
 int muthread_mutex_init(muthread_mutex_t *mutex,
                         const muthread_mutexattr_t *attr);
 int muthread_mutex_destroy(muthread_mutex_t *mutex);

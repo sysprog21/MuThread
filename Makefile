@@ -41,7 +41,7 @@ else
     $(error MODE must be native)
 endif
 
-TESTS := test-counter test-join
+TESTS := test-mutex test-counter test-join
 PROGS := $(TESTS) bench
 BINS := $(addprefix $(OUT)/,$(PROGS))
 OBJS := $(patsubst src/%,$(OUT)/lib/%.o,$(SRCS))
