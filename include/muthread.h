@@ -24,6 +24,17 @@ typedef struct {
     size_t stack_size;
 } muthread_attr_t;
 
+typedef struct {
+    int unused; /* no attributes yet */
+} muthread_mutexattr_t;
+
+typedef struct {
+    /* 0 unlocked, 1 locked */
+    _Atomic uint32_t futex;
+} muthread_mutex_t;
+
+#define MUTHREAD_MUTEX_INITIALIZER {0}
+
 /* Threads */
 int muthread_attr_init(muthread_attr_t *attr);
 int muthread_attr_setstacksize(muthread_attr_t *attr, size_t size);
@@ -33,6 +44,15 @@ int muthread_create(muthread_t *thread,
                     void *arg);
 int muthread_join(muthread_t thread, void **retval);
 muthread_t muthread_self(void);
+
+/* Mutexes */
+int muthread_mutexattr_init(muthread_mutexattr_t *attr);
+int muthread_mutex_init(muthread_mutex_t *mutex,
+                        const muthread_mutexattr_t *attr);
+int muthread_mutex_destroy(muthread_mutex_t *mutex);
+int muthread_mutex_lock(muthread_mutex_t *mutex);
+int muthread_mutex_trylock(muthread_mutex_t *mutex);
+int muthread_mutex_unlock(muthread_mutex_t *mutex);
 
 /* Utilities that need no C library */
 int muprint(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
